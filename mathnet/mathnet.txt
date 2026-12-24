@@ -1,0 +1,566 @@
+// mathnet.txt - everything MathNet knows about mathematics.
+//
+// The program itself only knows symbols and "left -> right". All of the rest is
+// here, each idea built from the ones above it. Change it, save, press F5.
+//
+//   # name | other names     starts an idea
+//   "..."                    what it is, in a sentence
+//   try ... / make ...       what appears when you ask for it (make: finished)
+//   let m n be natural       what a letter in the rules below may stand for:
+//                            anything (if you say nothing), natural, number,
+//                            symbol, scalar, unknown (has a letter in it),
+//                            known (finished, no letters), itself (not a stand-in)
+//   left -> right when ...   a rule. The first rule that fits is used
+//   with a, b                ideas this one may use to finish its own step
+//
+//   [a_ij] is a matrix of any size with entries a_ij.
+//   total(a_ik ..k) repeats a part over k.
+
+# symbol | letter, variable
+"A mark. It means nothing until a rule mentions it."
+try x
+
+# natural number | number, zero, successor, counting
+"Zero, and the one after it, and the one after that. 3 is short for three steps from zero."
+try unfold(3)
+unfold(0) -> zero
+unfold(S(n)) -> next(unfold(n))
+
+# pair | point, ordered pair, tuple, coordinates
+"Two things in order."
+try first((3, 5))
+first((a, b)) -> a
+second((a, b)) -> b
+
+# function | map, lambda, apply
+"An arrow you can hold. Give it an input and the input takes the place of the letter."
+try (x -> (x, x))(5)
+
+# negative number | integer, minus, negation, subtraction
+"The other side of zero. a - b is short for a + -b."
+try -(-3)
+-0 -> 0
+-(-a) -> a
+
+# truth | logic, true, false, boolean, and, or, not
+"Two symbols, and the rules for joining them."
+try true and not false
+true and a -> a
+false and a -> false
+a and true -> a
+a and false -> false
+true or a -> true
+false or a -> a
+a or true -> true
+a or false -> a
+not true -> false
+not false -> true
+true implies a -> a
+false implies a -> true
+
+# order | less than, greater than, compare
+"Take one from both sides until one of them runs out."
+try 3 < 5
+let m n be natural
+m < 0 -> false
+0 < S(n) -> true
+S(m) < S(n) -> m < n
+-S(m) < n -> true
+m < -n -> false
+-m < -n -> n < m
+
+# addition | add, plus, sum
+"Move one step from the right number to the left one until nothing is left to move."
+try 3 + 4
+let m n be natural
+let a be scalar
+-0 + a -> a
+a + -0 -> a
+a + 0 -> a
+0 + a -> a
+m + S(n) -> S(m) + n
+-S(m) + S(n) -> -m + n
+S(m) + -S(n) -> m + -n
+-m + -n -> -(m + n)
+
+# multiplication | multiply, times, product
+"Adding the same number again and again."
+try 6 * 7
+with addition, order
+let m n be natural
+let a be scalar
+a * 0 -> 0
+0 * a -> 0
+a * 1 -> a
+1 * a -> a
+(-m) * (-n) -> m * n
+(-m) * n -> -(m * n)
+m * (-n) -> -(m * n)
+m * n -> n * m when m < n
+m * S(n) -> m * n + m
+
+# power | exponent, squared, cubed
+"Multiplying by the same number again and again."
+try 2^5
+with multiplication, addition
+let n be natural
+let m be number
+let a be scalar
+a^0 -> 1
+a^1 -> a
+1^n -> 1
+m^S(n) -> m^n * m
+
+# equality | equal, equals, same
+"The same thing twice is true. Two finished things that differ are not equal."
+try 2 + 2 = 4
+let p q be known
+a = a -> true
+p = q -> false
+
+# division with remainder | divide, remainder, modulo, mod, quotient
+"How often one number goes into another, and what is left over."
+try 17 mod 5
+with addition, order
+helper quotient
+let m n q be natural
+m mod n -> m when m < n
+m mod n -> (m - n) mod n when 0 < n
+m div n -> quotient(m, n, 0) when 0 < n
+quotient(m, n, q) -> q when m < n
+quotient(m, n, q) -> quotient(m - n, n, S(q))
+
+# greatest common divisor | gcd, euclid
+"Euclid's idea: swap in the remainder until nothing remains."
+try gcd(48, 36)
+with division with remainder, addition
+let m n be natural
+gcd(m, 0) -> m
+gcd(m, n) -> gcd(n, m mod n)
+
+# prime number | prime, divisor
+"Nothing between 1 and itself divides it."
+try prime(97)
+helper clear
+let n k be natural
+prime(0) -> false
+prime(1) -> false
+prime(n) -> clear(n, 2)
+clear(n, k) -> true when n < k * k
+clear(n, k) -> false when n mod k = 0
+clear(n, k) -> clear(n, S(k))
+
+# factorial | permutations
+"Every number from 1 up, multiplied together."
+try 5!
+let n be natural
+0! -> 1
+1! -> 1
+S(n)! -> S(n) * n!
+
+# fibonacci sequence | fibonacci, fib
+"Each one is the two before it, added."
+try fib(7)
+let n be natural
+fib(0) -> 0
+fib(1) -> 1
+fib(S(S(n))) -> fib(S(n)) + fib(n)
+
+# fraction | rational number, division, half, ratio
+"A pair of numbers where 1/2 and 2/4 are the same thing."
+try 1/2 + 1/3
+with greatest common divisor, division with remainder, addition
+let m n be natural
+let p q r s be number
+let a b c d be scalar
+p / 0 -> undefined
+a / 1 -> a
+0 / S(n) -> 0
+-(p / n) -> (-p) / n
+p / (-n) -> (-p) / n
+m / n -> (m div gcd(m, n)) / (n div gcd(m, n)) when 1 < gcd(m, n)
+(-m) / n -> (-(m div gcd(m, n))) / (n div gcd(m, n)) when 1 < gcd(m, n)
+p / q + r / s -> (p * s + r * q) / (q * s)
+p / q + r -> (p + r * q) / q
+r + p / q -> (r * q + p) / q
+(a / b) * (c / d) -> (a * c) / (b * d)
+a * (b / c) -> (a * b) / c
+(a / b) * c -> (a * c) / b
+(a / b) / c -> a / (b * c)
+a / (b / c) -> (a * c) / b
+(a / b)^S(n) -> a^S(n) / b^S(n)
+a^(-n) -> 1 / a^n
+
+# square root | root, sqrt
+"The number that gives this one when squared. If there is none, the root sign stays."
+try sqrt(144)
+helper seek
+let m n be natural
+let a b be number
+sqrt(n) -> seek(n, 0)
+seek(n, m) -> m when m * m = n
+seek(n, m) -> surd(n) when n < m * m
+seek(n, m) -> seek(n, S(m))
+sqrt(a / b) -> sqrt(a) / sqrt(b)
+surd(n) * surd(n) -> n
+surd(n)^2 -> n
+
+# absolute value | abs, modulus, size of a number
+"How far from zero."
+try abs(-7)
+let m n be natural
+abs(n) -> n
+abs(-n) -> n
+abs(m / n) -> m / n
+abs((-m) / n) -> m / n
+
+# imaginary unit | complex number, i
+"A number whose square is -1."
+try i^3
+let i be itself
+let n be natural
+i * i -> -1
+i^2 -> -1
+i^S(S(n)) -> -(i^n)
+
+# algebra | simplify, like terms, polynomial, expression
+"Numbers with letters in them. Gather what is alike."
+try 3x + 2y + 4x + 1
+scalar neg + * / ^ sqrt surd sin cos exp ln abs
+helper holds alike later before
+with addition, multiplication, power, greatest common divisor, division with remainder
+let m n be number
+let k be natural
+let a b be scalar
+let u v w be unknown
+-(m * u) -> (-m) * u
+-(u + a) -> -u + -a
+-(a + u) -> -a + -u
+-u -> (-1) * u
+u * m -> m * u
+m * (n * u) -> (m * n) * u
+u * (n * v) -> n * (u * v)
+(m * u) * v -> m * (u * v)
+u * u -> u^2
+u^m * u -> u^(m + 1)
+u * u^m -> u^(m + 1)
+u^m * u^n -> u^(m + n)
+u * (v * w) -> (u * v) * w
+(u * v) * v -> u * v^2
+(u * v^m) * v -> u * v^(m + 1)
+(u * v) * v^m -> u * v^(m + 1)
+(u * v^m) * v^n -> u * v^(m + n)
+(u * v) * w -> (u * w) * v when later(v, w)
+u * v -> v * u when later(u, v)
+(u^m)^n -> u^(m * n)
+(u * v)^k -> u^k * v^k
+(m * u)^k -> m^k * u^k
+m + u -> u + m
+(u + m) + n -> u + (m + n)
+(u + m) + v -> (u + v) + m
+u + (v + a) -> (u + v) + a
+u + u -> 2 * u
+u + m * u -> (m + 1) * u
+m * u + u -> (m + 1) * u
+m * u + n * u -> (m + n) * u
+(a + u) + u -> a + 2 * u
+(a + m * u) + u -> a + (m + 1) * u
+(a + u) + m * u -> a + (m + 1) * u
+(a + m * u) + n * u -> a + (m + n) * u
+(a + u) + v -> (a + v) + u when holds(a, v) and not holds(a, u)
+(m * u) / k -> ((m div gcd(m, k)) * u) / (k div gcd(m, k)) when 0 < m and 1 < gcd(m, k)
+(m * u) / k -> ((-(-m div gcd(-m, k))) * u) / (k div gcd(-m, k)) when m < 0 and 1 < gcd(-m, k)
+holds(a + u, v) -> holds(a, v) or alike(u, v)
+holds(a, v) -> alike(a, v)
+alike(u, u) -> true
+alike(m * u, u) -> true
+alike(u, m * u) -> true
+alike(m * u, n * u) -> true
+alike(a, b) -> false
+later(u * v, w) -> false
+later(u^m, w) -> later(u, w)
+later(u, w^m) -> later(u, w)
+later(u, w) -> before(w, u)
+
+# expanding | expand, multiply out, binomial, distribute
+"Every part of one bracket meets every part of the other."
+try expand((x + 1)^3)
+with algebra, addition, multiplication, power
+helper times
+let n be natural
+let x be symbol
+let a b c be scalar
+expand(a + b) -> expand(a) + expand(b)
+expand(-a) -> -expand(a)
+expand(a * b) -> times(expand(a), expand(b))
+expand(a / b) -> expand(a) / b
+expand(x^n) -> x^n
+expand(a^1) -> expand(a)
+expand(a^S(S(n))) -> times(expand(a^S(n)), expand(a))
+expand(a) -> a
+times(a + b, c) -> times(a, c) + times(b, c)
+times(c, a + b) -> times(c, a) + times(c, b)
+times(-a, c) -> -times(a, c)
+times(c, -a) -> -times(c, a)
+times(a / b, c) -> times(a, c) / b
+times(c, a / b) -> times(c, a) / b
+times(a, b) -> a * b
+
+# identity | prove, always equal
+"Two expressions that are equal for every value: multiply out, subtract, and nothing is left."
+try (x + 1)^2 = x^2 + 2x + 1
+helper nothing
+let a be scalar
+let u be unknown
+u = a -> true when nothing(expand(u - a))
+a = u -> true when nothing(expand(a - u))
+nothing(0) -> true
+
+# total | sum of a list
+"Add up everything in a list."
+try total(1, 2, 3, 4)
+total() -> 0
+total(a) -> a
+total(a, b, c ..i) -> total(a + b, c ..i)
+
+# summation | sigma, series
+"Put each number from one end to the other in place of the letter, and add."
+try sum(k^2, k, 1, 5)
+binder sum
+with function, addition
+let k be symbol
+let m n be number
+sum(a, k, n, n) -> (k -> a)(n)
+sum(a, k, m, n) -> 0 when n < m
+sum(a, k, m, n) -> sum(a, k, m, n - 1) + (k -> a)(n)
+
+# set | element, member, collection
+"Things together, in no order."
+try 3 in {1, 2, 3}
+let p q be known
+a in {} -> false
+a in {a, b ..i} -> true
+p in {q, b ..i} -> p in {b ..i}
+
+# union and intersection | union, intersection, intersect
+"Everything in either. Everything in both."
+try {1, 2, 3} union {3, 4}
+with set
+{a ..i} union {} -> {a ..i}
+{a ..i} union {b, c ..j} -> {a ..i} union {c ..j} when b in {a ..i}
+{a ..i} union {b, c ..j} -> {a ..i, b} union {c ..j}
+{} intersect {b ..j} -> {}
+{a, c ..i} intersect {b ..j} -> {a} union ({c ..i} intersect {b ..j}) when a in {b ..j}
+{a, c ..i} intersect {b ..j} -> {c ..i} intersect {b ..j}
+
+# number of elements | cardinality, count, size of a set
+"Count one for each."
+try count({5, 6, 7})
+with total, addition
+count({a ..i}) -> total(1 ..i)
+
+# matrix | grid, array, table
+"Numbers in rows and columns."
+try [1 2; 3 4]
+rows([a_ij]) -> ((a_ij ..j) ..i)
+columns([a_ij]) -> ((a_ij ..i) ..j)
+
+# matrix addition | add matrices, sum of matrices
+"Add the entries that sit in the same place."
+try [1 2; 3 4] + [5 6; 7 8]
+[a_ij] + [b_ij] -> [a_ij + b_ij]
+-[a_ij] -> [-a_ij]
+
+# scaling a matrix | scalar multiplication
+"Multiply every entry by the same number."
+try 3 * [1 2; 3 4]
+let c be scalar
+c * [a_ij] -> [c * a_ij]
+[a_ij] * c -> [c * a_ij]
+
+# dot product | inner product
+"Multiply matching entries and add."
+try dot((1, 2, 3), (4, 5, 6))
+with total
+dot((a ..k), (b ..k)) -> total(a * b ..k)
+
+# matrix multiplication | matrix product, multiply matrices, linear algebra
+"Each entry is a row of the first meeting a column of the second."
+try [1 2; 3 4] * [5 6; 7 8]
+with total
+let n be natural
+[a_ik] * [b_kj] -> [total(a_ik * b_kj ..k)]
+[a_ij]^1 -> [a_ij]
+[a_ij]^S(S(n)) -> [a_ij]^S(n) * [a_ij]
+
+# transpose | flip a matrix
+"Rows become columns."
+try transpose([1 2 3; 4 5 6])
+transpose([a_ij]) -> [a_ji]
+
+# determinant | det, volume
+"How much a matrix stretches area."
+try det([3 1; 4 2])
+det([a]) -> a
+det([a b; c d]) -> a * d - b * c
+det([a b c; d e f; g h k]) -> a * det([e f; h k]) - b * det([d f; g k]) + c * det([d e; g h])
+
+# inverse matrix | inverse, undo a matrix
+"The matrix that undoes this one."
+try inverse([2 1; 5 3])
+inverse([a b; c d]) -> (1 / (a * d - b * c)) * [d -b; -c a]
+
+# system of equations | solve, linear system
+"Undo the matrix to find the unknowns."
+try solve([2 1; 1 3], [5; 10])
+solve([a_ij], [b_ij]) -> inverse([a_ij]) * [b_ij]
+solve([a b; c d], [r; s]) -> inverse([a b; c d]) * [r; s]
+
+# vector addition | add points, vector
+"Go one way, then the other."
+try (1, 2) + (3, 1)
+(a ..i) + (b ..i) -> (a + b ..i)
+-(a ..i) -> (-a ..i)
+
+# shape | polygon, triangle, corners
+"Corners, joined up in order."
+make shape((0, 0), (3, 0), (1, 2))
+corners(shape(p ..i)) -> (p ..i)
+
+# square | rectangle, box
+"One corner and the length of a side."
+make square((1, 1), 1)
+with addition
+square((a, b), c) -> shape((a, b), (a + c, b), (a + c, b + c), (a, b + c))
+
+# reflection | reflect, flip, mirror
+"Send (x, y) to (-x, y): across the y-axis."
+try reflect(shape((1, 1), (2, 1), (2, 2), (1, 2)))
+with negative number
+reflect((a, b)) -> (-a, b)
+reflect(shape(p ..i)) -> shape(reflect(p) ..i)
+
+# translation | move, shift, slide
+"Add the same step to every corner."
+try move(shape((1, 1), (2, 1), (2, 2), (1, 2)), (-3, 1))
+move(shape(p ..i), q) -> shape(p + q ..i)
+move((a, b), (c, d)) -> (a, b) + (c, d)
+
+# linear map | matrix acting on a shape, transformation, shear
+"A matrix moves every point of the plane at once."
+try [1 1; 0 1] * shape((1, 1), (2, 1), (2, 2), (1, 2))
+[a b; c d] * (x, y) -> (a * x + b * y, c * x + d * y)
+[a_ij] * shape(p ..k) -> shape([a_ij] * p ..k)
+
+# sine and cosine | sin, cos, trigonometry, angle
+"How far across and how far up, after turning."
+try sin(pi / 2)
+sin(0) -> 0
+cos(0) -> 1
+sin(pi) -> 0
+cos(pi) -> -1
+sin(pi / 2) -> 1
+cos(pi / 2) -> 0
+
+# rotation | rotate, turn
+"The matrix that turns the plane by an angle."
+try turn(pi / 2) * shape((1, 1), (3, 1), (3, 2))
+turn(a) -> [cos(a) -sin(a); sin(a) cos(a)]
+
+# length | distance, pythagoras, norm
+"Pythagoras: square both, add, take the root."
+try length((3, 4))
+length((a, b)) -> sqrt(a^2 + b^2)
+distance(p, q) -> length(q + -p)
+
+# area | size of a shape, invariant
+"Cut into triangles from one corner. Reflecting a shape does not change it."
+try area(shape((1, 1), (2, 1), (2, 2), (1, 2)))
+helper signed
+area(shape(p ..i)) -> abs(signed(p ..i))
+signed((a, b), (c, d), (x, y)) -> ((c - a) * (y - b) - (x - a) * (d - b)) / 2
+signed(p, q, r, s, t ..i) -> signed(p, q, r) + signed(p, r, s, t ..i)
+
+# composition | compose, category, morphism, identity map
+"One arrow after another. id is the arrow that does nothing."
+try (reflect . reflect)(shape((1, 1), (2, 1), (2, 2), (1, 2)))
+id . f -> f
+f . id -> f
+(f . g) . h -> f . (g . h)
+(f . g)(a) -> f(g(a))
+id(a) -> a
+
+# exponential and logarithm | exp, ln, log, e
+"One undoes the other."
+try ln(exp(x))
+let a b be scalar
+exp(0) -> 1
+ln(1) -> 0
+ln(exp(a)) -> a
+exp(ln(a)) -> a
+exp(a) * exp(b) -> exp(a + b)
+
+# graph | plot, curve, parabola
+"Every input beside its output, drawn."
+try plot(x -> x^2 - 2)
+value(plot(f), a) -> f(a)
+
+# derivative | differentiate, slope, calculus, rate of change
+"How fast it changes. Each rule takes one kind of expression apart."
+try derivative(x^3 + 2x, x)
+binder derivative
+let x y be symbol
+let m be number
+let u v be scalar
+derivative(x, x) -> 1
+derivative(y, x) -> 0
+derivative(m, x) -> 0
+derivative(u + v, x) -> derivative(u, x) + derivative(v, x)
+derivative(-u, x) -> -derivative(u, x)
+derivative(m * u, x) -> m * derivative(u, x)
+derivative(u * v, x) -> derivative(u, x) * v + u * derivative(v, x)
+derivative(u / m, x) -> derivative(u, x) / m
+derivative(u / v, x) -> (derivative(u, x) * v - u * derivative(v, x)) / v^2
+derivative(u^m, x) -> (m * u^(m - 1)) * derivative(u, x)
+derivative(sin(u), x) -> cos(u) * derivative(u, x)
+derivative(cos(u), x) -> -(sin(u) * derivative(u, x))
+derivative(exp(u), x) -> exp(u) * derivative(u, x)
+derivative(ln(u), x) -> derivative(u, x) / u
+derivative(x -> a) -> x -> derivative(a, x)
+
+# integral | integrate, antiderivative
+"What was this the derivative of?"
+try integral(x^2 + 1, x)
+binder integral
+let x y be symbol
+let n be natural
+let m be number
+let u v be scalar
+integral(m, x) -> m * x
+integral(x, x) -> x^2 / 2
+integral(y, x) -> y * x
+integral(x^n, x) -> x^S(n) / S(n)
+integral(u + v, x) -> integral(u, x) + integral(v, x)
+integral(-u, x) -> -integral(u, x)
+integral(m * u, x) -> m * integral(u, x)
+integral(u / m, x) -> integral(u, x) / m
+integral(sin(x), x) -> -cos(x)
+integral(cos(x), x) -> sin(x)
+integral(exp(x), x) -> exp(x)
+integral(1 / x, x) -> ln(x)
+
+# area under a curve | definite integral, fundamental theorem of calculus
+"The antiderivative at one end, minus the other."
+try integral(x^2, x, 0, 3)
+binder between
+with function
+let x be symbol
+let u be scalar
+integral(u, x, a, b) -> between(integral(u, x), x, a, b)
+between(u, x, a, b) -> (x -> u)(b) - (x -> u)(a)
+
+# slope of a graph | tangent, slope curve
+"The derivative, drawn: how steep the curve is at every input."
+try derivative(plot(x -> x^2 - 2))
+let x be symbol
+derivative(plot(x -> a)) -> plot(x -> derivative(a, x))
