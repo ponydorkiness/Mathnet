@@ -68,6 +68,36 @@ static LONG WINAPI fell(EXCEPTION_POINTERS *e)
     return EXCEPTION_EXECUTE_HANDLER;
 }
 
+/* the letters and signs on the screen, in order; brackets as they are, an index after ^ or _ */
+static void seen(const Box *b, double y, double size, char *o)
+{
+    const Box *k;
+    int i;
+    if (b->kind == B_TEXT) {
+        if (b->size < size * 0.8) strcat(o, y < 0 ? "^" : "_");
+        for (i = 0; b->s[i]; i++) sprintf(o + strlen(o), b->s[i] < 128 ? "%c" : "<%X>", b->s[i]);
+    }
+    if (b->kind == B_OPEN || b->kind == B_CLOSE) sprintf(o + strlen(o), "%c", b->fence);
+    if (b->kind == B_LINE) strcat(o, "/");
+    if (b->kind == B_FRAME) strcat(o, "#");
+    if (b->kind == B_ROOT) strcat(o, "V");
+    if (b->kind == B_PLANE) strcat(o, "PLANE");
+    for (k = b->kid; k; k = k->next) seen(k, y + k->y, size, o);
+}
+static void shows(const char *in, const char *want)
+{
+    char o[4000] = "";
+    Reader r;
+    Term *t = read_line(&r, in);
+    Kept *k;
+    if (!t) { ok(0, in); return; }
+    k = keep(t);
+    seen(box_for(k), 0, 1, o);
+    if (strcmp(o, want)) printf("   %s\n   is drawn %s\n   not      %s\n", in, o, want);
+    ok(!strcmp(o, want), "drawn as it should be");
+    drop(k);
+}
+
 int main(int argc, char **argv)
 {
     int i, x, y, a, b, l;
@@ -125,6 +155,34 @@ int main(int argc, char **argv)
     wipe(); put("square", l, 480); draw(); shot("13_square"); is(0, "shape((1, 1), (2, 1), (2, 2), (1, 2))"); for (i = 0; i < ndeed; i++) if (!strcmp(concepts[deed[i].idea].name, "reflection")) break;
     ok(i < ndeed, "reflection offered"); act(H_DEED, i); finish(); shot("14_reflected"); is(0, "shape((-1, 1), (-2, 1), (-2, 2), (-1, 2))");
 
+    /* and, or, not */
+    wipe(); put("simplify((a and b) or (a and not b) or c)", l, 200); put("a and b or c", l, 300); draw();
+    ok(sel == 1, "typed as written"); is(1, "a and b or c");
+    for (i = 0; i < ndeed; i++) if (!strcmp(concepts[deed[i].idea].name, "truth table")) break;
+    ok(i < ndeed, "truth table offered"); { int k; for (k = 0; k < ndeed && strcmp(concepts[deed[k].idea].name, "simplifying logic"); k++) ; ok(k < ndeed, "simplify offered"); } shot("23_logic"); if (i < ndeed) act(H_DEED, i); is(1, "table(a and b or c)"); shot("24_logic_table"); progress(); shot("25_logic_done"); is(0, "a or c");
+    finish(); is(0, "a or c"); ok(item[1].k->t->op == O_MATRIX && item[1].k->t->n == 9, "nine rows");
+    wipe(); type("truth table"); key(VK_RETURN); is(0, "table(a and b or c)");
+    wipe(); type("simplify"); key(VK_RETURN); finish(); is(0, "a or c"); shot("26_simplify");
+
+    wipe(); put("a and a or a", l, 300); ok(!can_move(), "logic is left as written"); is(0, "a and a or a");
+    /* solving */
+    wipe(); put("2x + 3 = 11", l, 200); draw(); ok(!can_move(), "an equation rests");
+    for (i = 0; i < ndeed && strcmp(concepts[deed[i].idea].name, "solving for a letter"); i++) ;
+    ok(i < ndeed, "solve offered"); if (i < ndeed) act(H_DEED, i); is(0, "solve(2 * x + 3 = 11, x)"); finish(); is(0, "x = 4"); shot("27_solve");
+    wipe(); put("solve(x^2 - 5x + 6 = 0, x)", l, 250); for (i = 0; i < 9; i++) progress(); shot("28_quadratic"); finish(); is(0, "x = 3 or x = 2"); shot("29_quadratic_done");
+    wipe(); put("solve(a x^2 + b x + c = 0, x)", l, 250); finish(); shot("30_formula");
+
+    /* words, your rules, your own LaTeX, empty boxes */
+    wipe(); put("truth(a) -> [true a false]", l, 150); put("truth(and)", l, 250); put("5& -> 6", l, 350); put("5&", l, 430); put("1 + 5 & 7", l, 500); shot("31_words"); progress(); is(1, "[true and false]"); is(3, "6"); shot("32_words_next"); finish(); is(1, "[false]");
+    wipe(); put("[true a false]", l, 200); draw(); part_xy(0, "a", &x, &y); click(x, y); type("and"); key(VK_RETURN); is(0, "[true and false]"); finish(); is(0, "[false]");
+    wipe(); put("add(a, b) looks like \\boxed{a} \\oplus \\boxed{b}", l, 150); put("add(a, b) -> a + b", l, 230); put("form -> add(?, ?)", l, 310); put("form", l, 400); finish(); is(3, "add(?, ?)");
+    sel = 3; part = NULL; to_hole(); ok(part && part->op == O_HOLE, "the first box is chosen"); shot("33_boxes"); type("20"); key(VK_RETURN); is(3, "add(20, ?)"); ok(part && part->op == O_HOLE, "then the next"); shot("34_boxes_half"); type("22"); key(VK_RETURN); is(3, "add(20, 22)"); shot("35_boxes_full"); finish(); is(3, "42");
+    wipe(); put("choose(?, ?)", l, 200); type("6"); key(VK_RETURN); type("3"); key(VK_RETURN); is(0, "choose(6, 3)"); shot("36_choose"); finish(); is(0, "20");
+    wipe(); put("norm(v) looks like \\left\\| v \\right\\|_2", l, 150); put("norm([1; 2]) + norm(x + 1)", l, 260); put("half(x) -> $\\frac{x}{2}$", l, 380); put("half(half(y)) + half(3)", l, 460); progress(); put("a & b looks like a \\star b", l, 560); put("(a & b)^2 + (c & d)", l, 640); shot("37_latex"); part_xy(1, "x + 1", &x, &y); click(x, y); type("z"); key(VK_RETURN); is(1, "norm([1; 2]) + norm(z)");
+    wipe(); put("$\\sum_{i=1}^{n} \\frac{i^2}{\\sqrt[3]{x+1}} \\leq \\int_0^\\infty e^{-x} \\, dx$", l, 180); put("$\\begin{pmatrix} a & b \\\\ c & ? \\end{pmatrix} \\otimes \\mathbb{R}^n \\to \\hat{v} \\cdot \\vec{w}$", l, 300); put("$f(x) = \\begin{cases} x^2 & x > 0 \\\\ 0 & \\text{otherwise} \\end{cases}$", l, 440); put("$\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1, \\quad \\forall x \\in A : \\overline{x} \\neq \\{ y \\mid y < 2 \\}$", l, 560); put("$\\left\\lfloor \\frac{a}{b} \\right\\rfloor + \\left\\langle u, v \\right\\rangle - \\binom{n}{k}$", l, 660); shot("38_gallery_latex");
+    wipe(); put("and looks like \\text{ and }", l, 200); put("a and b or c", l, 300); put("dist(a, b) looks like \\left| a - b \\right|", l, 400); put("dist(x + 1, y - 2) * 3", l, 480); shot("39_and");
+    gather_mine(); ok(nmine == 0 && nMyLooks == 2, "notations are not rules"); wipe(); draw(); box_for(keep(sym("x"))); ok(nMyLooks == 0, "a notation goes with its line");
+
     /* a gallery, to look at */
     wipe(); zoom = 0.8; panY = 90; panX = LEFT / 0.8 + 30;
     put("integral(x^2, x, 0, 3)", LEFT + 30, 130); put("sum(k^2, k, 1, 5)", LEFT + 220, 130); put("sqrt((x + 1)/2) + abs(x/y)", LEFT + 420, 130); put("{1, 2} union {3, 4} = {}", LEFT + 700, 130);
@@ -137,7 +195,7 @@ int main(int argc, char **argv)
     wipe(); type("deriv"); key(VK_RETURN); is(0, "derivative(x^3 + 2 * x, x)");
     wipe(); press(H_FIND, 0); type("euclid"); shot("20_find"); key(VK_RETURN); is(0, "gcd(48, 36)");
     wipe(); click(l, 300); type("[1 2; 3]"); key(VK_RETURN); ok(nitem == 0 && message[0] && ed.mode == T_NEW, "bad matrix is refused"); shot("21_error"); key(VK_ESCAPE);
-    wipe(); put("12345 * 98765", l, 300); { DWORD t = GetTickCount(); progress(); printf("too long: %lu ms  \"%s\"\n", GetTickCount() - t, message); } is(0, "12345 * 98765"); ok(message[0], "said so"); ok(!can_move(), "and stops");
+    wipe(); put("12345^9", l, 300); { DWORD t = GetTickCount(); progress(); printf("too long: %lu ms  \"%s\"\n", GetTickCount() - t, message); } is(0, "12345^9"); ok(message[0], "said so"); ok(!can_move(), "and stops");
     wipe(); put("f(x) -> f(f(x))", l, 300); put("f(1)", l, 400); for (i = 0; i < 12; i++) progress(); ok(nitem == 2, "runaway rule");
     wipe(); put("grow(x) -> pair(grow(x), grow(x))", l, 300); put("grow(1)", l, 400); { DWORD t = GetTickCount(); for (i = 0; i < 40; i++) progress(); draw(); printf("runaway: %lu ms \"%s\"\n", GetTickCount() - t, message); }
 
@@ -147,7 +205,7 @@ int main(int argc, char **argv)
         Reader r; Term *t = read_line(&r, concepts[i].trial), *u; t1 = text_of(t); u = read_line(&r, t1); t2 = u ? text_of(u) : strdup("?");
         ok(u && same(t, u), t1); free(t1); free(t2);
     }
-    for (i = 0; i < nrules; i++) { Reader r; Term *u; t1 = text_of(rules[i]->src); u = read_term(&r, t1, 1); ok((u && same(rules[i]->src, u)) || !strcmp(t1, "-u -> -u"), t1); free(t1);   /* (-1)u is written -u */ }
+    for (i = 0; i < nrules; i++) { Reader r; Term *u; t1 = text_of(rules[i]->src); u = read_term(&r, t1, 1); ok((u && same(rules[i]->src, u)) || !strcmp(t1, "-u -> -u") || !strcmp(t1, "u - w looks like $u - w$") || !strcmp(t1, "u + -w / v looks like $u - \\frac{w}{v}$") || !strcmp(t1, "-w looks like $-w$"), t1); free(t1);   /* (-1)u is written -u */ }
     put("[1 2; 3 4]", l, 250); put("a_1 + 3", l, 400); put("double([a_ij]) -> [2 * a_ij]", l, 500); { char f[400]; snprintf(f, sizeof f, "%s/t.mathnet", pics ? pics : "."); ok(save_to(f), "save"); wipe(); ok(load_from(f), "open"); remove(f); } is(0, "[1, 2; 3, 4]"); is(1, "a_1 + 3"); is(2, "double([a_ij]) -> [2 * a_ij]");
     { char many[] = "1 + 1\r\n[1 2]\r\nnot good (\r\nx -> y\r\n"; wipe(); load_text(many, 0, 0, 0); ok(nitem == 3 && message[0], "many lines"); }
 
@@ -163,23 +221,45 @@ int main(int argc, char **argv)
         put("trace([5 6; 7 8])", l, 300); finish(); is(0, "13");
     }
 
+    /* everything is drawn by a line of LaTeX, and any of them can be changed */
+    wipe();
+    shows("i^2", "i^2"); shows("(1, 2, 3)", "(1,2,3)"); shows("f(1, 2)", "f(1,2)"); shows("{1, 2} union {}", "{1,2}<222A><2205>"); shows("[1 2; 3 4]", "[1234]"); shows("5 &", "5&");
+    shows("x -> x + 1", "x<21A6>x+1"); shows("a - b", "a<2212>b"); shows("-(a + b)", "<2212>(a+b)"); shows("2 * 3 * x", "2<D7>3x"); shows("(a + b) * c", "(a+b)c"); shows("a * (b * c)", "a(bc)"); shows("(a^b)^c", "(a^b)^c");
+    shows("a - (b - c)", "a<2212>(b<2212>c)"); shows("(a or b) and c", "(a<2228>b)<2227>c"); shows("a + (-3) / x", "a<2212>3x/"); shows("theta + x12 + x_1", "<3B8>+x_12+x_1"); shows("sqrt(x) * abs(-2)", "Vx|<2212>2|"); shows("?", "#");
+    shows("(a / b)^2", "(ab/)^2"); shows("(-2)^2", "(<2212>2)^2"); shows("derivative(x + 1, x)", "ddx/(x+1)"); shows("det([1 2; 3 4])", "|1234|"); shows("(x -> x)(5)", "(x<21A6>x)(5)"); shows("double([a_ij]) -> [2 * a_ij]", "double([a_i_j])<2192>[2a_i_j]");
+    shows("plot(x -> x^2)", "PLANE"); shows("f(3) -> 1 when a < b", "f(3)<2192>1whena<b"); shows("a^b looks like a^{b}", "a^blooks likea^b");
+    put("a^b looks like a \\uparrow b", l, 150); shows("i^2", "i<2191>2"); shows("(i^2)^3", "(i<2191>2)<2191>3"); wipe(); shows("i^2", "i^2");
+    put("(a ..i) looks like \\left\\langle a_i \\mid \\dots \\right\\rangle", l, 150); shows("(1, 2, 3)", "<1|2|3>"); wipe();
+    put("[a_ij] looks like \\begin{pmatrix} a_{ij} & \\dots \\\\ \\dots \\end{pmatrix}", l, 150); shows("[1 2; 3 4]", "(1234)"); wipe();
+    put("+ looks like \\oplus", l, 150); shows("1 + 2 + 3", "1<2295>2<2295>3"); wipe();
+    put("f(a ..i) looks like \\max\\{ a_i, \\dots \\}", l, 150); shows("f(1, 2)", "max{1,2}"); wipe();
+    {   /* without a single one of them it is ugly, but it works */
+        int had = nNetLooks, first = nFirstLooks;
+        nNetLooks = nFirstLooks = 0; lookStamp++;
+        shows("i^2 + (1, [2 3; 4 5])", "+(^i2)tuple1matrixrow23row45"); shows("? -> {1}", "rule?set1");
+        for (i = 0; i < nrules; i++) typeset(rules[i]->src, 1, 0);
+        nNetLooks = had; nFirstLooks = first; lookStamp++;
+        clear_arena(&work);
+    }
     /* poke at it at random */
     {
-        static const char *w[] = { "1 + 2", "[1 2; 3 4]", "x^2 + x", "square", "(1, 2)", "a -> b", "x -> x + 1", "{1, 2}", "matrix", "3/4", "sin(x)", "+ 1", "* 2", "= 3", "((", "", "[1 2; 3", "plot(x -> 1/x)", "f(a) -> a a", "a_ij -> 1" };
+        static const char *w[] = { "1 + 2", "[1 2; 3 4]", "x^2 + x", "square", "(1, 2)", "a -> b", "x -> x + 1", "{1, 2}", "matrix", "3/4", "sin(x)", "+ 1", "* 2", "= 3", "((", "", "[1 2; 3", "plot(x -> 1/x)", "f(a) -> a a", "a_ij -> 1",
+            "and", "5&", "5& -> 6", "truth(a) -> [true a false]", "truth(and)", "?", "choose(?, 2)", "f(x) looks like \\sqrt{x^?}", "a + b looks like a \\oplus b", "$\\frac{?}{x}$", "\\left| x", "2 + 2 -> 5", "f(3)", "+", "x & ?", "and looks like \\&",
+            "a^b looks like a^{b}", "a + b looks like \\frac{a}{b", "(a ..i) looks like a_i & \\dots", "[a_ij] looks like \\begin{cases} a_{ij} \\\\ \\dots", "a looks like a", "infix(a, s, b) looks like s_{a}^{b}", "f(a ..i) looks like a_i a_i, \\dots", "(1, 2, 3)", "f(1, [2 3], x)", "* looks like \\cdot" };
         wipe();
         for (i = 0; i < 6000; i++) {
             DWORD t0 = GetTickCount();
             static int slow;
             x = rand() % (W + 40) - 20; y = rand() % (H + 40) - 20; a = rand() % W; b = rand() % H;
             switch (rand() % 16) {
-            case 0: case 1: if (nitem < 12) { click(x, y); type(w[rand() % 20]); key(VK_RETURN); } break;
+            case 0: case 1: if (nitem < 12) { click(x, y); type(w[rand() % 46]); key(VK_RETURN); } break;
             case 2: case 3: { draw(); int h = hot_at(x, y); if (h >= 0 && (hot[h].what == H_RULES || hot[h].what == H_OPEN || hot[h].what == H_SAVE)) break; click(x, y); break; }
             case 4: case 5: draw(); { int h = hot_at(x, y); if (h >= 0) break; } drag_to(x, y, a, b, rand() % 4 ? 0 : MK_CONTROL); break;
             case 6: key(VK_RETURN); break;
             case 7: undo(); break;
             case 8: redo(); break;
             case 9: { static const int k[] = { VK_UP, VK_LEFT, VK_RIGHT, VK_TAB, VK_BACK, VK_DELETE, VK_ESCAPE, VK_DOWN, VK_HOME, VK_END }; key(k[rand() % 10]); break; }
-            case 10: type(w[rand() % 20]); break;
+            case 10: type(w[rand() % 46]); break;
             case 11: wheel(x, y, rand() % 2 ? 120 : -120); break;
             case 12: if (sel >= 0) { draw(); if (ndeed) act(H_DEED, rand() % ndeed); } break;
             case 13: if (ed.mode != T_NAME && sel >= 0 && nitem && matrix_at()) resize_matrix(rand() % 3 - 1, rand() % 3 - 1); break;

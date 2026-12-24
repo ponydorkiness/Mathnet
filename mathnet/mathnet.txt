@@ -8,17 +8,45 @@
 //   try ... / make ...       what appears when you ask for it (make: finished)
 //   let m n be natural       what a letter in the rules below may stand for:
 //                            anything (if you say nothing), natural, number,
-//                            symbol, scalar, unknown (has a letter in it),
-//                            known (finished, no letters), itself (not a stand-in)
+//                            rational (a number or a finished fraction), symbol, scalar, unknown (has a letter in it),
+//                            known (finished, no letters), itself (not a stand-in),
+//                            statement (letters joined by and, or, not, implies),
+//                            finished (no rule fits anywhere in it),
+//                            numeral (written starting with a digit), lettered (not)
 //   left -> right when ...   a rule. The first rule that fits is used
+//   left looks like ...      only how it is drawn, in LaTeX. The letters are filled in.
+//                            Everything you see is drawn by such a line, except
+//                            graphs. The first one that fits is used.
+//                            a_i, \dots repeats a part, as often as there are
+//   first                    the rules of this idea come before all others
 //   with a, b                ideas this one may use to finish its own step
 //
 //   [a_ij] is a matrix of any size with entries a_ij.
 //   total(a_ik ..k) repeats a part over k.
+//   S(n) is the number after n. tens(a, b) is a number with last digit b and
+//   the rest a: 347 is tens(34, 7).
+//   $...$ is a picture in LaTeX; $\frac{a}{b}$(1, 2) says what goes in it.
+//   ? is an empty box. Rules wait until it is filled.
 
 # symbol | letter, variable
 "A mark. It means nothing until a rule mentions it."
 try x
+pi looks like \pi
+theta looks like \theta
+alpha looks like \alpha
+beta looks like \beta
+gamma looks like \gamma
+delta looks like \delta
+epsilon looks like \epsilon
+lambda looks like \lambda
+mu looks like \mu
+phi looks like \phi
+psi looks like \psi
+omega looks like \omega
+sigma looks like \sigma
+rho looks like \rho
+tau looks like \tau
+infinity looks like \infty
 
 # natural number | number, zero, successor, counting
 "Zero, and the one after it, and the one after that. 3 is short for three steps from zero."
@@ -31,16 +59,20 @@ unfold(S(n)) -> next(unfold(n))
 try first((3, 5))
 first((a, b)) -> a
 second((a, b)) -> b
+(a ..i) looks like \left( a_i, \dots \right)
 
 # function | map, lambda, apply
 "An arrow you can hold. Give it an input and the input takes the place of the letter."
 try (x -> (x, x))(5)
+(x -> a) looks like x \mapsto a
 
 # negative number | integer, minus, negation, subtraction
 "The other side of zero. a - b is short for a + -b."
 try -(-3)
 -0 -> 0
 -(-a) -> a
+-a looks like -a
+- looks like -
 
 # truth | logic, true, false, boolean, and, or, not
 "Two symbols, and the rules for joining them."
@@ -57,37 +89,72 @@ not true -> false
 not false -> true
 true implies a -> a
 false implies a -> true
+a implies true -> true
+a implies false -> not a
+a and b looks like a \land b
+a or b looks like a \lor b
+not a looks like \lnot a
+a implies b looks like a \Rightarrow b
 
 # order | less than, greater than, compare
-"Take one from both sides until one of them runs out."
+"Take one from both sides until one of them runs out. Long numbers go digit by digit."
 try 3 < 5
 let m n be natural
+let a b c d be natural
+tens(a, b) < tens(c, d) -> a < S(c) when b < d
+tens(a, b) < tens(c, d) -> a < c
+m < tens(c, d) -> true
+tens(a, b) < n -> false
 m < 0 -> false
 0 < S(n) -> true
 S(m) < S(n) -> m < n
 -S(m) < n -> true
 m < -n -> false
 -m < -n -> n < m
+p < q looks like p < q
 
 # addition | add, plus, sum
-"Move one step from the right number to the left one until nothing is left to move."
+"Move one step from the right number to the left one until nothing is left to move. Long numbers go digit by digit, carrying as you go."
 try 3 + 4
-let m n be natural
+with order
+helper carry
+let m n b c d e be natural
 let a be scalar
 -0 + a -> a
 a + -0 -> a
 a + 0 -> a
 0 + a -> a
+tens(b, c) + tens(d, e) -> carry(b + d, c + e)
+tens(b, c) + n -> carry(b, c + n)
+m + tens(d, e) -> carry(d, m + e)
 m + S(n) -> S(m) + n
--S(m) + S(n) -> -m + n
-S(m) + -S(n) -> m + -n
+carry(b, tens(c, d)) -> tens(b + c, d)
+carry(b, n) -> tens(b, n)
 -m + -n -> -(m + n)
+-m + n -> n + -m
+m + -n -> -(n + -m) when m < n
+tens(b, c) + -tens(d, e) -> tens(b + -S(d), c + S(9 + -e)) when c < e
+tens(b, c) + -tens(d, e) -> tens(b + -d, c + -e)
+tens(b, c) + -n -> tens(b + -1, c + S(9 + -n)) when c < n
+tens(b, c) + -n -> tens(b, c + -n)
+S(m) + -S(n) -> m + -n
+let u v be anything
+let w be lettered
+u + -v looks like u - v
+u + -1 * w looks like u - w
+u + (-1 * w) / v looks like u - \frac{w}{v}
+let w be numeral
+u + (-v) * w looks like u - v \times w
+let w be anything
+u + (-v) / w looks like u - \frac{v}{w}
+u + (-v) * w looks like u - v w
+u + v looks like u + v
 
 # multiplication | multiply, times, product
 "Adding the same number again and again."
 try 6 * 7
 with addition, order
-let m n be natural
+let m n b c be natural
 let a be scalar
 a * 0 -> 0
 0 * a -> 0
@@ -97,7 +164,15 @@ a * 1 -> a
 (-m) * n -> -(m * n)
 m * (-n) -> -(m * n)
 m * n -> n * m when m < n
+m * tens(b, c) -> tens(m * b, 0) + m * c
 m * S(n) -> m * n + m
+let u v be anything
+let w be lettered
+-1 * w looks like -w
+let w be numeral
+u * w looks like u \times w
+u * v looks like u v
+* looks like \times
 
 # power | exponent, squared, cubed
 "Multiplying by the same number again and again."
@@ -110,6 +185,7 @@ a^0 -> 1
 a^1 -> a
 1^n -> 1
 m^S(n) -> m^n * m
+u^v looks like u^{v}
 
 # equality | equal, equals, same
 "The same thing twice is true. Two finished things that differ are not equal."
@@ -117,18 +193,23 @@ try 2 + 2 = 4
 let p q be known
 a = a -> true
 p = q -> false
+u = v looks like u = v
 
 # division with remainder | divide, remainder, modulo, mod, quotient
 "How often one number goes into another, and what is left over."
 try 17 mod 5
 with addition, order
 helper quotient
-let m n q be natural
+let m n q a b be natural
 m mod n -> m when m < n
+tens(a, b) mod n -> tens(a mod n, b) mod n when 0 < n and not a < n
 m mod n -> (m - n) mod n when 0 < n
+tens(a, b) div n -> tens(a div n, tens(a mod n, b) div n) when 0 < n and not a < n
 m div n -> quotient(m, n, 0) when 0 < n
 quotient(m, n, q) -> q when m < n
 quotient(m, n, q) -> quotient(m - n, n, S(q))
+u mod v looks like u \; \mathrm{mod} \; v
+u div v looks like u \; \mathrm{div} \; v
 
 # greatest common divisor | gcd, euclid
 "Euclid's idea: swap in the remainder until nothing remains."
@@ -157,6 +238,15 @@ let n be natural
 0! -> 1
 1! -> 1
 S(n)! -> S(n) * n!
+u! looks like u!
+
+# choosing | choose, binomial coefficient, combinations
+"How many ways there are to pick k things out of n."
+try choose(5, 2)
+let n k be natural
+choose(n, k) looks like \binom{n}{k}
+choose(n, k) -> 0 when n < k
+choose(n, k) -> n! div (k! * (n - k)!)
 
 # fibonacci sequence | fibonacci, fib
 "Each one is the two before it, added."
@@ -190,20 +280,27 @@ a * (b / c) -> (a * b) / c
 a / (b / c) -> (a * c) / b
 (a / b)^S(n) -> a^S(n) / b^S(n)
 a^(-n) -> 1 / a^n
+u / v looks like \frac{u}{v}
 
 # square root | root, sqrt
 "The number that gives this one when squared. If there is none, the root sign stays."
 try sqrt(144)
-helper seek
+with division with remainder, multiplication, addition, order
+helper seek low climb
 let m n be natural
 let a b be number
-sqrt(n) -> seek(n, 0)
+sqrt(n) -> seek(n, low(n))
 seek(n, m) -> m when m * m = n
-seek(n, m) -> surd(n) when n < m * m
-seek(n, m) -> seek(n, S(m))
+seek(n, m) -> surd(n)
+low(0) -> 0
+low(n) -> climb(n, tens(low(n div 100), 0))
+climb(n, m) -> m when n < S(m) * S(m)
+climb(n, m) -> climb(n, S(m))
 sqrt(a / b) -> sqrt(a) / sqrt(b)
 surd(n) * surd(n) -> n
 surd(n)^2 -> n
+sqrt(u) looks like \sqrt{u}
+surd(u) looks like \sqrt{u}
 
 # absolute value | abs, modulus, size of a number
 "How far from zero."
@@ -213,15 +310,19 @@ abs(n) -> n
 abs(-n) -> n
 abs(m / n) -> m / n
 abs((-m) / n) -> m / n
+abs([u_ij]) looks like \begin{vmatrix} u_{ij} & \dots \\ \dots \end{vmatrix}
+abs(u) looks like \left| u \right|
 
 # imaginary unit | complex number, i
 "A number whose square is -1."
 try i^3
 let i be itself
-let n be natural
+let m n be natural
 i * i -> -1
 i^2 -> -1
 i^S(S(n)) -> -(i^n)
+sqrt(-n) -> i * sqrt(n)
+sqrt((-n) / m) -> i * sqrt(n / m)
 
 # algebra | simplify, like terms, polynomial, expression
 "Numbers with letters in them. Gather what is alike."
@@ -230,7 +331,8 @@ scalar neg + * / ^ sqrt surd sin cos exp ln abs
 helper holds alike later before
 with addition, multiplication, power, greatest common divisor, division with remainder
 let m n be number
-let k be natural
+let f g be rational
+let k h be natural
 let a b be scalar
 let u v w be unknown
 -(m * u) -> (-m) * u
@@ -255,9 +357,15 @@ u * v -> v * u when later(u, v)
 (u^m)^n -> u^(m * n)
 (u * v)^k -> u^k * v^k
 (m * u)^k -> m^k * u^k
-m + u -> u + m
-(u + m) + n -> u + (m + n)
-(u + m) + v -> (u + v) + m
+f + u -> u + f
+(u + f) + g -> u + (f + g)
+(u + f) + v -> (u + v) + f
+u / k + v / h -> (h * u + k * v) / (k * h) when alike(u, v)
+u / k + v -> (u + k * v) / k when alike(u, v)
+v + u / k -> (k * v + u) / k when alike(u, v)
+(a + u / k) + v / h -> a + (h * u + k * v) / (k * h) when alike(u, v)
+(a + u / k) + v -> a + (u + k * v) / k when alike(u, v)
+(a + v) + u / k -> a + (k * v + u) / k when alike(u, v)
 u + (v + a) -> (u + v) + a
 u + u -> 2 * u
 u + m * u -> (m + 1) * u
@@ -273,6 +381,8 @@ m * u + n * u -> (m + n) * u
 holds(a + u, v) -> holds(a, v) or alike(u, v)
 holds(a, v) -> alike(a, v)
 alike(u, u) -> true
+alike(u / k, v) -> alike(u, v)
+alike(u, v / k) -> alike(u, v)
 alike(m * u, u) -> true
 alike(u, m * u) -> true
 alike(m * u, n * u) -> true
@@ -286,14 +396,14 @@ later(u, w) -> before(w, u)
 "Every part of one bracket meets every part of the other."
 try expand((x + 1)^3)
 with algebra, addition, multiplication, power
-helper times
+helper times over
 let n be natural
 let x be symbol
 let a b c be scalar
 expand(a + b) -> expand(a) + expand(b)
 expand(-a) -> -expand(a)
 expand(a * b) -> times(expand(a), expand(b))
-expand(a / b) -> expand(a) / b
+expand(a / b) -> over(expand(a), b)
 expand(x^n) -> x^n
 expand(a^1) -> expand(a)
 expand(a^S(S(n))) -> times(expand(a^S(n)), expand(a))
@@ -302,9 +412,12 @@ times(a + b, c) -> times(a, c) + times(b, c)
 times(c, a + b) -> times(c, a) + times(c, b)
 times(-a, c) -> -times(a, c)
 times(c, -a) -> -times(c, a)
-times(a / b, c) -> times(a, c) / b
-times(c, a / b) -> times(c, a) / b
+times(a / b, c) -> over(times(a, c), b)
+times(c, a / b) -> over(times(c, a), b)
 times(a, b) -> a * b
+over(a + b, c) -> over(a, c) + over(b, c)
+over(-a, c) -> -over(a, c)
+over(a, c) -> a / c
 
 # identity | prove, always equal
 "Two expressions that are equal for every value: multiply out, subtract, and nothing is left."
@@ -316,12 +429,128 @@ u = a -> true when nothing(expand(u - a))
 a = u -> true when nothing(expand(a - u))
 nothing(0) -> true
 
+# sine and cosine | sin, cos, trigonometry, angle
+"How far across and how far up, after turning."
+try sin(pi / 2)
+sin(0) -> 0
+cos(0) -> 1
+sin(pi) -> 0
+cos(pi) -> -1
+sin(pi / 2) -> 1
+cos(pi / 2) -> 0
+
+# exponential and logarithm | exp, ln, log, e
+"One undoes the other."
+try ln(exp(x))
+let a b be scalar
+exp(0) -> 1
+ln(1) -> 0
+ln(exp(a)) -> a
+exp(ln(a)) -> a
+exp(a) * exp(b) -> exp(a + b)
+
+# solving for a letter | solve, equation, solve for x, unknown, quadratic, isolate
+"Undo whatever was done to the letter, on both sides, until it stands alone. A letter you divide by is taken not to be 0."
+try solve(2x + 3 = 11, x)
+helper sol free fixed loose opens poly coef unsolved
+binder solve unsolved
+let x y be symbol
+let e b be finished
+let m n be natural
+solve(true, x) -> true
+solve(false, x) -> false
+solve(e = b, x) -> sol(e, b, x)
+sol(e, b, x) -> e = b when free(e, x) and free(b, x)
+sol(x, b, x) -> x = b when free(b, x)
+sol(e, b, x) -> solve(b = e, x) when free(e, x)
+sol(e, b, x) -> solve(e - b = 0, x) when not free(b, x)
+sol(a + -c, b, x) -> solve(a = b + c, x) when free(c, x)
+sol(a + (-m) * c, b, x) -> solve(a = b + m * c, x) when free(c, x)
+sol(a + -m, b, x) -> solve(a = b + m, x)
+sol(a + (-m) / n, b, x) -> solve(a = b + m / n, x)
+sol(a + c, b, x) -> solve(a = b - c, x) when free(c, x)
+sol(a + c, b, x) -> solve(c = b - a, x) when free(a, x)
+sol(-a, b, x) -> solve(a = -b, x)
+sol(a * c, 0, x) -> solve(c = 0, x) when free(a, x)
+sol(a * c, 0, x) -> solve(a = 0, x) when free(c, x)
+sol(a * c, 0, x) -> solve(a = 0, x) or solve(c = 0, x)
+sol(a * c, b, x) -> solve(c = b / a, x) when free(a, x)
+sol(a * c, b, x) -> solve(a = b / c, x) when free(c, x)
+sol(a / c, b, x) -> solve(a = b * c, x) when free(c, x)
+sol(a / c, 0, x) -> false when free(a, x)
+sol(a / c, b, x) -> solve(c = a / b, x) when free(a, x)
+sol(a^S(n), 0, x) -> solve(a = 0, x) when free(n, x)
+sol(a^2, b, x) -> solve(a = sqrt(b), x) or solve(a = -sqrt(b), x)
+sol(sqrt(a), n, x) -> solve(a = n^2, x)
+sol(sqrt(a), -n, x) -> false
+sol(exp(a), 0, x) -> false
+sol(exp(a), -n, x) -> false
+sol(exp(a), b, x) -> solve(a = ln(b), x)
+sol(ln(a), b, x) -> solve(a = exp(b), x)
+sol(e, b, x) -> solve(expand(e) = b, x) when loose(e, x)
+sol(e, b, x) -> coef(e, x, 0) = b when poly(e, x) and coef(e, x, 1) = 0 and coef(e, x, 2) = 0
+sol(e, b, x) -> solve(coef(e, x, 2) * x^2 + coef(e, x, 1) * x = b - coef(e, x, 0), x) when poly(e, x) and fixed(e, x)
+sol(e, b, x) -> solve(x = b / coef(e, x, 1), x) when poly(e, x) and coef(e, x, 2) = 0
+sol(e, b, x) -> solve((x + coef(e, x, 1) / 2)^2 = b + (coef(e, x, 1) / 2)^2, x) when poly(e, x) and coef(e, x, 2) = 1
+sol(e, b, x) -> solve((x + coef(e, x, 1) / (2 * coef(e, x, 2)))^2 = b / coef(e, x, 2) + (coef(e, x, 1) / (2 * coef(e, x, 2)))^2, x) when poly(e, x)
+sol(e, b, x) -> unsolved(e = b, x)
+free(x, x) -> false
+free(y, x) -> true
+free(n, x) -> true
+free(-a, x) -> free(a, x)
+free(a + b, x) -> free(a, x) and free(b, x)
+free(a * b, x) -> free(a, x) and free(b, x)
+free(a / b, x) -> free(a, x) and free(b, x)
+free(a^b, x) -> free(a, x) and free(b, x)
+free(sqrt(a), x) -> free(a, x)
+free(surd(a), x) -> free(a, x)
+free(sin(a), x) -> free(a, x)
+free(cos(a), x) -> free(a, x)
+free(exp(a), x) -> free(a, x)
+free(ln(a), x) -> free(a, x)
+free(a, x) -> false
+fixed(a + b, x) -> fixed(a, x) or fixed(b, x)
+fixed(-a, x) -> fixed(a, x)
+fixed(a / b, x) -> fixed(a, x)
+fixed(a * b, x) -> fixed(a, x) and fixed(b, x)
+fixed(a, x) -> free(a, x)
+loose(a + b, x) -> loose(a, x) or loose(b, x)
+loose(-a, x) -> loose(a, x)
+loose(a / b, x) -> loose(a, x)
+loose(a * b, x) -> opens(a, x) or opens(b, x) or loose(a, x) or loose(b, x)
+loose(a^S(S(n)), x) -> opens(a, x)
+loose(a, x) -> false
+opens(a + b, x) -> not free(a + b, x)
+opens(a, x) -> false
+poly(a + b, x) -> poly(a, x) and poly(b, x)
+poly(-a, x) -> poly(a, x)
+poly(a / b, x) -> poly(a, x) when free(b, x)
+poly(a * b, x) -> poly(b, x) when free(a, x)
+poly(a * b, x) -> poly(a, x) when free(b, x)
+poly(x, x) -> true
+poly(x^2, x) -> true
+poly(a, x) -> free(a, x)
+coef(a + b, x, n) -> coef(a, x, n) when coef(b, x, n) = 0
+coef(a + b, x, n) -> coef(b, x, n) when coef(a, x, n) = 0
+coef(a + b, x, n) -> coef(a, x, n) + coef(b, x, n)
+coef(-a, x, n) -> -coef(a, x, n)
+coef(a / b, x, n) -> coef(a, x, n) / b
+coef(x, x, 1) -> 1
+coef(x^n, x, n) -> 1
+coef(a * x, x, 1) -> a when free(a, x)
+coef(a * x^n, x, n) -> a when free(a, x)
+coef(a, x, 0) -> a when free(a, x)
+coef(a * b, x, n) -> a * coef(b, x, n) when free(a, x)
+coef(a * b, x, n) -> coef(a, x, n) * b when free(b, x)
+coef(a, x, n) -> 0
+
 # total | sum of a list
 "Add up everything in a list."
 try total(1, 2, 3, 4)
 total() -> 0
 total(a) -> a
 total(a, b, c ..i) -> total(a + b, c ..i)
+totals(u, i) looks like \sum_{i} u
 
 # summation | sigma, series
 "Put each number from one end to the other in place of the letter, and add."
@@ -333,6 +562,7 @@ let m n be number
 sum(a, k, n, n) -> (k -> a)(n)
 sum(a, k, m, n) -> 0 when n < m
 sum(a, k, m, n) -> sum(a, k, m, n - 1) + (k -> a)(n)
+sum(u, i, p, q) looks like \sum_{i = p}^{q} u
 
 # set | element, member, collection
 "Things together, in no order."
@@ -341,6 +571,9 @@ let p q be known
 a in {} -> false
 a in {a, b ..i} -> true
 p in {q, b ..i} -> p in {b ..i}
+{} looks like \emptyset
+{u ..i} looks like \left\{ u_i, \dots \right\}
+u in v looks like u \in v
 
 # union and intersection | union, intersection, intersect
 "Everything in either. Everything in both."
@@ -352,6 +585,8 @@ with set
 {} intersect {b ..j} -> {}
 {a, c ..i} intersect {b ..j} -> {a} union ({c ..i} intersect {b ..j}) when a in {b ..j}
 {a, c ..i} intersect {b ..j} -> {c ..i} intersect {b ..j}
+u union v looks like u \cup v
+u intersect v looks like u \cap v
 
 # number of elements | cardinality, count, size of a set
 "Count one for each."
@@ -364,6 +599,140 @@ count({a ..i}) -> total(1 ..i)
 try [1 2; 3 4]
 rows([a_ij]) -> ((a_ij ..j) ..i)
 columns([a_ij]) -> ((a_ij ..i) ..j)
+[a_ij] looks like \begin{bmatrix} a_{ij} & \dots \\ \dots \end{bmatrix}
+
+# proof | follows from, logic proof, deduction, sequent
+"Does something follow from what you already have? Take the statements apart until the same letter is on both sides."
+try follows({a, a implies b}, {b})
+helper code prove atom all any no gives both member
+let u v be statement
+follows({p ..i}, {q ..j}) -> prove({code(p) ..i}, {code(q) ..j}, {}, {})
+u = v -> true when both(prove({code(u)}, {code(v)}, {}, {}), prove({code(v)}, {code(u)}, {}, {}))
+code(a and b) -> all(code(a), code(b))
+code(a or b) -> any(code(a), code(b))
+code(a implies b) -> gives(code(a), code(b))
+code(not a) -> no(code(a))
+code(true) -> true
+code(false) -> false
+code(a) -> atom(a)
+prove({true, c ..i}, r, s, t) -> prove({c ..i}, r, s, t)
+prove({false, c ..i}, r, s, t) -> true
+prove({all(a, b), c ..i}, r, s, t) -> prove({a, b, c ..i}, r, s, t)
+prove({any(a, b), c ..i}, r, s, t) -> both(prove({a, c ..i}, r, s, t), prove({b, c ..i}, r, s, t))
+prove({no(a), c ..i}, {d ..j}, s, t) -> prove({c ..i}, {a, d ..j}, s, t)
+prove({gives(a, b), c ..i}, {d ..j}, s, t) -> both(prove({c ..i}, {a, d ..j}, s, t), prove({b, c ..i}, {d ..j}, s, t))
+prove({atom(a), c ..i}, r, {d ..j}, t) -> prove({c ..i}, r, {a, d ..j}, t)
+prove({}, {true, c ..i}, s, t) -> true
+prove({}, {false, c ..i}, s, t) -> prove({}, {c ..i}, s, t)
+prove({}, {any(a, b), c ..i}, s, t) -> prove({}, {a, b, c ..i}, s, t)
+prove({}, {all(a, b), c ..i}, s, t) -> both(prove({}, {a, c ..i}, s, t), prove({}, {b, c ..i}, s, t))
+prove({}, {no(a), c ..i}, s, t) -> prove({a}, {c ..i}, s, t)
+prove({}, {gives(a, b), c ..i}, s, t) -> prove({a}, {b, c ..i}, s, t)
+prove({}, {atom(a), c ..i}, s, {d ..j}) -> prove({}, {c ..i}, s, {a, d ..j})
+prove({}, {}, s, {}) -> false
+prove({}, {}, s, {a, b ..i}) -> true when member(a, s)
+prove({}, {}, s, {a, b ..i}) -> prove({}, {}, s, {b ..i})
+member(a, {}) -> false
+member(a, {a, b ..i}) -> true
+member(a, {b, c ..i}) -> member(a, {c ..i})
+both(true, a) -> a
+both(false, a) -> false
+both(a, false) -> false
+
+# simplifying logic | boolean algebra, simplify, boolean, propositional logic
+"Leave out every part that makes no difference, and take out what is shared. It only happens when you ask."
+try simplify((a and b) or (a and not b) or c)
+with proof, truth, addition, order
+helper trim done nay alls alle anys anye givs give size plain shorter
+let p be statement
+let u be scalar
+let n be natural
+simplify(p) -> shorter(trim(code(p), {}, {}), size(code(p)))
+simplify(u) -> u
+shorter(done(a), n) -> shorter(trim(a, {}, {}), size(a)) when size(a) < n
+shorter(done(a), n) -> plain(a)
+no(no(a)) -> a
+no(all(no(a), b)) -> any(a, no(b))
+no(all(a, no(b))) -> any(no(a), b)
+no(any(no(a), b)) -> all(a, no(b))
+no(any(a, no(b))) -> all(no(a), b)
+any(all(a, b), all(a, c)) -> all(a, any(b, c))
+any(all(a, b), all(c, a)) -> all(a, any(b, c))
+any(all(b, a), all(a, c)) -> all(a, any(b, c))
+any(all(b, a), all(c, a)) -> all(any(b, c), a)
+all(any(a, b), any(a, c)) -> any(a, all(b, c))
+all(any(a, b), any(c, a)) -> any(a, all(b, c))
+all(any(b, a), any(a, c)) -> any(a, all(b, c))
+all(any(b, a), any(c, a)) -> any(all(b, c), a)
+trim(a, {b ..i}, {c ..j}) -> done(true) when prove({b ..i}, {a, c ..j}, {}, {})
+trim(a, {b ..i}, {c ..j}) -> done(false) when prove({a, b ..i}, {c ..j}, {}, {})
+trim(atom(a), s, t) -> done(atom(a))
+trim(no(a), s, t) -> nay(trim(a, s, t))
+trim(all(a, b), {c ..i}, t) -> alls(trim(b, {a, c ..i}, t), a, {c ..i}, t)
+trim(any(a, b), s, {c ..i}) -> anys(trim(b, s, {a, c ..i}), a, s, {c ..i})
+trim(gives(a, b), s, {c ..i}) -> givs(trim(a, s, {b, c ..i}), b, s, {c ..i})
+nay(done(no(a))) -> done(a)
+nay(done(a)) -> done(no(a))
+alls(done(true), b, s, t) -> trim(b, s, t)
+alls(done(b), a, {c ..i}, t) -> alle(b, trim(a, {b, c ..i}, t))
+alle(a, done(true)) -> done(a)
+alle(b, done(a)) -> done(all(a, b))
+anys(done(false), b, s, t) -> trim(b, s, t)
+anys(done(b), a, s, {c ..i}) -> anye(b, trim(a, s, {b, c ..i}))
+anye(a, done(false)) -> done(a)
+anye(b, done(a)) -> done(any(a, b))
+givs(done(true), b, s, t) -> trim(b, s, t)
+givs(done(a), b, {c ..i}, t) -> give(a, trim(b, {a, c ..i}, t))
+give(a, done(false)) -> nay(done(a))
+give(a, done(b)) -> done(gives(a, b))
+size(done(a)) -> size(a)
+size(atom(a)) -> 1
+size(true) -> 0
+size(false) -> 0
+size(no(a)) -> size(a) + 1
+size(all(a, b)) -> size(a) + size(b) + 1
+size(any(a, b)) -> size(a) + size(b) + 1
+size(gives(a, b)) -> size(a) + size(b) + 1
+plain(done(a)) -> plain(a)
+plain(atom(a)) -> a
+plain(true) -> true
+plain(false) -> false
+plain(no(a)) -> not plain(a)
+plain(all(a, b)) -> plain(a) and plain(b)
+plain(any(a, b)) -> plain(a) or plain(b)
+plain(gives(a, b)) -> plain(a) implies plain(b)
+
+# truth table | table, truth function, cases
+"A statement is a function: put true or false in for each letter, and out comes true or false. Here is every case."
+try table(a and b or c)
+with proof, truth
+helper letters lines job grid value either flip
+let p be statement
+table(p) -> lines(letters({code(p)}, {}), p)
+letters({}, s) -> s
+letters({atom(a), b ..i}, {c ..j}) -> letters({b ..i}, {c ..j}) when member(a, {c ..j})
+letters({atom(a), b ..i}, {c ..j}) -> letters({b ..i}, {c ..j, a})
+letters({all(a, b), c ..i}, s) -> letters({a, b, c ..i}, s)
+letters({any(a, b), c ..i}, s) -> letters({a, b, c ..i}, s)
+letters({gives(a, b), c ..i}, s) -> letters({a, b, c ..i}, s)
+letters({no(a), c ..i}, s) -> letters({a, c ..i}, s)
+letters({true, c ..i}, s) -> letters({c ..i}, s)
+letters({false, c ..i}, s) -> letters({c ..i}, s)
+lines({a ..i}, p) -> grid({job({a ..i}, {}, {})}, {{a ..i, p}}, code(p))
+grid({job({a, b ..i}, {c ..j}, {d ..k}), t ..l}, s, q) -> grid({job({b ..i}, {c ..j, true}, {a, d ..k}), job({b ..i}, {c ..j, false}, {d ..k}), t ..l}, s, q)
+grid({job({}, {c ..j}, d), t ..l}, {s ..m}, q) -> grid({t ..l}, {s ..m, {c ..j, value(q, d)}}, q)
+grid({}, {{a_ij ..j} ..i}, q) -> [a_ij]
+value(atom(a), s) -> member(a, s)
+value(true, s) -> true
+value(false, s) -> false
+value(all(a, b), s) -> both(value(a, s), value(b, s))
+value(any(a, b), s) -> either(value(a, s), value(b, s))
+value(gives(a, b), s) -> either(flip(value(a, s)), value(b, s))
+value(no(a), s) -> flip(value(a, s))
+either(true, a) -> true
+either(false, a) -> a
+flip(true) -> false
+flip(false) -> true
 
 # matrix addition | add matrices, sum of matrices
 "Add the entries that sit in the same place."
@@ -397,6 +766,7 @@ let n be natural
 "Rows become columns."
 try transpose([1 2 3; 4 5 6])
 transpose([a_ij]) -> [a_ji]
+transpose(u) looks like u^{T}
 
 # determinant | det, volume
 "How much a matrix stretches area."
@@ -404,11 +774,14 @@ try det([3 1; 4 2])
 det([a]) -> a
 det([a b; c d]) -> a * d - b * c
 det([a b c; d e f; g h k]) -> a * det([e f; h k]) - b * det([d f; g k]) + c * det([d e; g h])
+det([u_ij]) looks like \begin{vmatrix} u_{ij} & \dots \\ \dots \end{vmatrix}
+det(u) looks like \det\left( u \right)
 
 # inverse matrix | inverse, undo a matrix
 "The matrix that undoes this one."
 try inverse([2 1; 5 3])
 inverse([a b; c d]) -> (1 / (a * d - b * c)) * [d -b; -c a]
+inverse(u) looks like u^{-1}
 
 # system of equations | solve, linear system
 "Undo the matrix to find the unknowns."
@@ -452,16 +825,6 @@ try [1 1; 0 1] * shape((1, 1), (2, 1), (2, 2), (1, 2))
 [a b; c d] * (x, y) -> (a * x + b * y, c * x + d * y)
 [a_ij] * shape(p ..k) -> shape([a_ij] * p ..k)
 
-# sine and cosine | sin, cos, trigonometry, angle
-"How far across and how far up, after turning."
-try sin(pi / 2)
-sin(0) -> 0
-cos(0) -> 1
-sin(pi) -> 0
-cos(pi) -> -1
-sin(pi / 2) -> 1
-cos(pi / 2) -> 0
-
 # rotation | rotate, turn
 "The matrix that turns the plane by an angle."
 try turn(pi / 2) * shape((1, 1), (3, 1), (3, 2))
@@ -489,16 +852,8 @@ f . id -> f
 (f . g) . h -> f . (g . h)
 (f . g)(a) -> f(g(a))
 id(a) -> a
-
-# exponential and logarithm | exp, ln, log, e
-"One undoes the other."
-try ln(exp(x))
-let a b be scalar
-exp(0) -> 1
-ln(1) -> 0
-ln(exp(a)) -> a
-exp(ln(a)) -> a
-exp(a) * exp(b) -> exp(a + b)
+u . v looks like u \circ v
+. looks like \circ
 
 # graph | plot, curve, parabola
 "Every input beside its output, drawn."
@@ -527,6 +882,7 @@ derivative(cos(u), x) -> -(sin(u) * derivative(u, x))
 derivative(exp(u), x) -> exp(u) * derivative(u, x)
 derivative(ln(u), x) -> derivative(u, x) / u
 derivative(x -> a) -> x -> derivative(a, x)
+derivative(a, t) looks like \frac{d}{d t} \, a
 
 # integral | integrate, antiderivative
 "What was this the derivative of?"
@@ -548,6 +904,7 @@ integral(sin(x), x) -> -cos(x)
 integral(cos(x), x) -> sin(x)
 integral(exp(x), x) -> exp(x)
 integral(1 / x, x) -> ln(x)
+integral(a, t) looks like \int a \, d t
 
 # area under a curve | definite integral, fundamental theorem of calculus
 "The antiderivative at one end, minus the other."
@@ -558,9 +915,25 @@ let x be symbol
 let u be scalar
 integral(u, x, a, b) -> between(integral(u, x), x, a, b)
 between(u, x, a, b) -> (x -> u)(b) - (x -> u)(a)
+integral(a, t, p, q) looks like \int_{p}^{q} a \, d t
 
 # slope of a graph | tangent, slope curve
 "The derivative, drawn: how steep the curve is at every input."
 try derivative(plot(x -> x^2 - 2))
 let x be symbol
 derivative(plot(x -> a)) -> plot(x -> derivative(a, x))
+
+# notation | looks, latex, how it looks
+"How anything looks is a line of LaTeX. What has no line of its own is shown by one of these."
+try dist(a, b) looks like \left| a - b \right|
+apply(f, a ..i) looks like f\left( a_i, \dots \right)
+infix(a, s, b) looks like a \; s \; b
+prefix(s, a) looks like s a
+postfix(a, s) looks like a s
+subscript(x, n) looks like x_{n}
+phrase(a ..i) looks like a_i \; \dots
+repeated(a) looks like a, \dots
+rule(a, b) looks like a \rightarrow b
+rule(a, b, c) looks like a \rightarrow b \quad \textit{when} \; c
+notation(a, b) looks like a \; \textit{looks like} \; b
+? looks like \Box

@@ -88,10 +88,37 @@ static void swap_state(Snap *from, int *nf, Snap *to, int *nt)
 static void undo(void) { swap_state(undoS, &nundo, redoS, &nredo); }
 static void redo(void) { swap_state(redoS, &nredo, undoS, &nundo); }
 
+/* "looks like" rules on the canvas: when they change, everything is drawn anew */
+static long lookStamp;
+static void gather_looks(void)
+{
+    static Arena lookMem;
+    static long had[400];
+    long now[400];
+    int i, n = 0;
+    Arena *old = arena;
+    for (i = 0; i < nitem && n < 400; i++) if (item[i].k->t->op == O_RULE && item[i].k->t->v) now[n++] = item[i].k->id;
+    if (n == nMyLooks && !memcmp(now, had, n * sizeof *now)) return;
+    for (i = 0; i < nMyLooks; i++) free(myLooks[i]);
+    clear_arena(&lookMem);
+    arena = &lookMem;
+    for (i = n = 0; i < nitem && n < 400; i++) if (item[i].k->t->op == O_RULE && item[i].k->t->v) {
+        myLooks[n] = calloc(1, sizeof(Rule));
+        make_rule(myLooks[n], copy(item[i].k->t), NULL, 0, -2);
+        had[n++] = item[i].k->id;
+    }
+    nMyLooks = n;
+    arena = old;
+    lookStamp++;
+}
+
 static Box *box_for(Kept *k)
 {
+    gather_looks();
+    if (k->box && k->stamp != lookStamp) { k->box = NULL; clear_arena(&k->look); }
     if (!k->box) {
         Arena *old = arena;
+        k->stamp = lookStamp;
         arena = &k->look;
         k->box = typeset(k->t, 1, 0);
         arena = old;
@@ -124,7 +151,7 @@ static void gather_mine(void)
     nmine = 0;
     clear_arena(&mineMem);
     arena = &mineMem;
-    for (i = 0; i < nitem && nmine < 64; i++) if (item[i].k->t->op == O_RULE) {
+    for (i = 0; i < nitem && nmine < 400; i++) if (item[i].k->t->op == O_RULE && !item[i].k->t->v) {
         Rule *r = malloc(sizeof *r);
         if (make_rule(r, item[i].k->t, NULL, 0, -2)) mine[nmine++] = r; else free(r);
     }
@@ -140,7 +167,7 @@ static void look_ahead(void)
     for (i = 0; i < nitem; i++) {
         todo[i].spot = NULL; todo[i].by = -1; todo[i].stuck = 0;
         if (item[i].k->t->op == O_RULE) continue;
-        allow(200000, 0.2);
+        ready(item[i].k->t, 200000, 0.2);
         todo[i].spot = find_next(item[i].k->t, &by, &r);
         todo[i].by = by;
     }
@@ -180,6 +207,17 @@ static void become(int i, const Term *t, int by, int keepPast)
     item[i].k = k; item[i].by = by;
 }
 
+/* go to the first empty box, so that typing fills it */
+static int holds_part(const Term *t, const Term *p);
+static const Term *hole_in(const Box *b, const Term *whole) { const Box *k; const Term *t; if (b->t && b->t->op == O_HOLE && holds_part(whole, b->t)) return b->t; for (k = b->kid; k; k = k->next) if ((t = hole_in(k, whole)) != NULL) return t; return NULL; }
+static void to_hole(void)
+{
+    const Term *t;
+    if (sel < 0 || part || item[sel].k->t->op == O_RULE || !has_hole(item[sel].k->t)) return;
+    t = hole_in(box_for(item[sel].k), item[sel].k->t);
+    if (t && t != item[sel].k->t) part = t;
+}
+
 static int progress(void)
 {
     int i, by, moved = 0;
@@ -194,7 +232,7 @@ static int progress(void)
         if (item[i].k->t->op == O_RULE || stuck) continue;
         t = step(item[i].k->t, bigSteps, &by, &r);
         if (t && (fuel <= 0 || size_of(t, 60000) >= 60000)) {
-            snprintf(message, sizeof message, "One of these takes too many rules to finish, so it was left alone.");
+            snprintf(message, sizeof message, tooBig ? "One of these needs a number longer than 18 digits, so it was left alone." : "One of these takes too many rules to finish, so it was left alone.");
             todo[i].stuck = 1; t = NULL;
         }
         if (t) {
@@ -206,6 +244,7 @@ static int progress(void)
     if (!moved) { snap_free(&undoS[--nundo]); todoOld = 0; return 0; }
     tidy();
     if (info < 0 || sel >= 0) info = -1;
+    to_hole();
     {
         char keepMsg[300];
         int stuck[MAXITEMS];
@@ -233,7 +272,7 @@ static Term *read_line(Reader *r, const char *s)
 {
     const char *p;
     int net = 0;
-    if (strstr(s, "->")) for (p = s; p[0] && p[1] && p[2]; p++)
+    if (strstr(s, "->") || strstr(s, "looks like")) for (p = s; p[0] && p[1] && p[2]; p++)
         if (isalpha((unsigned char)p[0]) && p[1] == '_' && p[2] >= 'i' && p[2] <= 'n' && (p == s || !isalnum((unsigned char)p[-1]))) net = 1;
     return read_term(r, s, net);
 }
@@ -274,7 +313,7 @@ static Term *idea_term(int c)
 {
     Reader r;
     Term *t = concepts[c].trial[0] ? read_line(&r, concepts[c].trial) : concepts[c].nrules ? copy(rules[concepts[c].firstRule]->src) : NULL;
-    if (t && concepts[c].made) { allow(3000000, 2); nmine = 0; t = settle_by(t, -1); }
+    if (t && concepts[c].made) { ready(t, 3000000, 2); nmine = 0; t = settle_by(t, -1); }
     return t;
 }
 
@@ -287,7 +326,7 @@ static void spawn(int c, int here, double x, double y)
     sel = new_item(t, x, y, -1); part = NULL;
     clear_arena(&work);
     info = c; view = 0;
-    tidy(); show_item(sel); refresh();
+    tidy(); show_item(sel); to_hole(); refresh();
 }
 
 /* -------------------------------------------------------------- the net */
@@ -412,6 +451,14 @@ static int sized_matrix(const char *s, char *out, size_t cap)
 
 static int wordy(const char *s) { int n = 0; for (; *s; s++) { if (!isalpha((unsigned char)*s) && *s != ' ' && *s != '\'') return 0; n += *s != ' '; } return n > 1; }
 
+/* "+ 3" adds on; "+" alone, or "and", is only the word */
+static int adds_on(const char *p)
+{
+    if (isalpha((unsigned char)*p)) while (isalpha((unsigned char)*p)) p++;
+    else while (*p && *p != '?' && *p != '$' && *p != '(' && *p != ' ' && *p != '\\' && !isalnum((unsigned char)*p)) p++;
+    return p[strspn(p, " ")] != 0;
+}
+
 /* the text as a term; joining text like "+ 3" goes onto the selected part */
 static Term *typed(char *err, size_t cap)
 {
@@ -423,7 +470,7 @@ static Term *typed(char *err, size_t cap)
     err[0] = 0;
     if (!*p) return NULL;
     if (sized_matrix(p, s, sizeof s)) return read_line(&r, s);
-    if (ed.mode == T_PART && (strchr("+*/^=.<>", *p) || (p[0] == '-' && p[1] == ' ') || !strncmp(p, "->", 2) || !strncmp(p, "in ", 3) || !strncmp(p, "union ", 6) || !strncmp(p, "intersect ", 10) || !strncmp(p, "and ", 4) || !strncmp(p, "or ", 3))) {
+    if (ed.mode == T_PART && adds_on(p) && (sign_char((unsigned char)*p) || !strncmp(p, "implies ", 8) || strchr("+*/^=.<>", *p) || (p[0] == '-' && p[1] == ' ') || !strncmp(p, "->", 2) || !strncmp(p, "in ", 3) || !strncmp(p, "union ", 6) || !strncmp(p, "intersect ", 10) || !strncmp(p, "and ", 4) || !strncmp(p, "or ", 3))) {
         int it = op_id("this_part");
         Term *a = (Term *)(part ? part : item[sel].k->t);
         snprintf(s, sizeof s, "this_part %s", p);
@@ -466,19 +513,21 @@ static void put_part(Term *t)                   /* the selected part becomes t *
     remember();
     become(sel, whole, -1, 0);
     part = NULL;
-    tidy(); show_item(sel);
+    tidy(); show_item(sel); to_hole();
 }
 
-static void add_to_net(const char *name)
+static void add_to_net(const char *asked)
 {
     FILE *f;
-    char *s;
+    char *s, name[90];
+    int n = 1, plain;
     if (sel < 0 || item[sel].k->t->op != O_RULE) return;
-    if (find_concept(name) >= 0) { snprintf(message, sizeof message, "There is already an idea called \"%s\".", name); return; }
+    for (snprintf(name, sizeof name, "%.60s", asked); find_concept(name) >= 0; ) snprintf(name, sizeof name, "%.60s %d", asked, ++n);     /* a taken name gets a number */
     f = fopen(netPath, "ab");
     if (!f) { snprintf(message, sizeof message, "mathnet.txt could not be written."); return; }
     s = text_of(item[sel].k->t);
-    fprintf(f, "\n# %s\n\"Your own idea.\"\n%s\n", name, s);
+    plain = isalpha((unsigned char)s[0]) && !strchr("tmlwhbsfr", s[0]);      /* "first", "try" and the like begin other lines */
+    fprintf(f, "\n# %s\n\"Your own idea.\"\nfirst\n%s%s\n", name, plain ? "" : "rule ", s);
     fclose(f); free(s);
     remember(); remove_item(sel);
     read_net();
@@ -500,7 +549,7 @@ static void finish_typing(void)
         double x = ed.x, y = ed.y;
         remember();
         sel = new_item(t, x, y, -1); part = NULL; info = -1;
-        stop_typing(); tidy(); show_item(sel);
+        stop_typing(); tidy(); show_item(sel); to_hole();
     } else { stop_typing(); put_part(t); }
     clear_arena(&work);
 }
@@ -526,7 +575,7 @@ static void after_typing(void)
 typedef struct { int idea; Kept *k; } Deed;
 static Deed deed[40];
 static int ndeed;
-static const Kept *deedFor;
+static long deedFor;                    /* serial number of the object the list is about */
 
 static int first_symbol(const Term *t) { int i, s; if (is_sym(t) && !isFn[t->op]) return t->op; for (i = 0; i < t->n; i++) if ((s = first_symbol(t->k[i])) >= 0) return s; return -1; }
 
@@ -548,9 +597,9 @@ static void find_deeds(void)
 {
     int c, i, j;
     Kept *k = sel >= 0 ? item[sel].k : NULL;
-    if (k == deedFor) return;
+    if ((k ? k->id : 0) == deedFor) return;
     for (i = 0; i < ndeed; i++) drop(deed[i].k);
-    ndeed = 0; deedFor = k;
+    ndeed = 0; deedFor = k ? k->id : 0;
     if (!k || k->t->op == O_RULE || size_of(k->t, 300) >= 300) return;
     nmine = 0;
     for (c = 0; c < nconcepts && ndeed < 40; c++) {
@@ -561,14 +610,15 @@ static void find_deeds(void)
         if (!t || t->op == O_RULE || is_sym(t)) continue;
         for (i = 0; i < t->n && !best; i++) {
             Term *w = with_part(t, i, k->t), *q;
-            int by, letter = first_symbol(k->t);
+            int by, letter = mentions(k->t, sym("x")) ? op_id("x") : first_symbol(k->t);
             Rule *rule;
             if (isBinder[t->op] && i == 0) {
-                if (letter < 0) continue;
+                for (j = 1; j < t->n && !is_sym(t->k[j]); j++) ;
+                if (letter < 0 && j < t->n) continue;
                 for (j = 1; j < t->n; j++) if (is_sym(w->k[j])) w = with_part(w, j, sym(opName[letter]));
             }
             if (t->op == O_APPLY && i == 0 && k->t->op != O_FN) continue;
-            allow(20000, 0.05);
+            ready(w, 20000, 0.25);
             q = rewrite(w, &by, &rule);
             if (q && by == c && fuel > 0 && looks_at(rule, i, k->t)) best = w;
         }
@@ -579,8 +629,8 @@ static void find_deeds(void)
 }
 
 /* two objects dropped next to each other can be joined */
-static const struct { const WCHAR *face; int op; } joins[] = {
-    { L"+", O_ADD }, { L"\x2212", O_SUB }, { L"\xD7", O_MUL }, { L"\xF7", O_DIV }, { L"=", O_EQ }, { L"f( )", O_APPLY }, { L"( , )", O_TUPLE } };
+static const struct { const char *face; int op; } joins[] = {
+    { "+", O_ADD }, { "-", O_SUB }, { "\\times", O_MUL }, { "\\div", O_DIV }, { "=", O_EQ }, { "f(\\;)", O_APPLY }, { "(\\;,\\;)", O_TUPLE } };
 #define NJOINS 7
 static int joinA = -1, joinB = -1;      /* left and right object */
 
@@ -591,7 +641,7 @@ static void join(int how)
     double x = item[l].x, y = item[l].y;
     if (op == O_SUB) t = mk2(O_ADD, a, mk1(O_NEG, b));
     else if (op == O_APPLY) t = apply(a, &b, 1);
-    else t = mk2(op, a, b);
+    else { Term *two[2] = { a, b }; t = build(op, two, 2); }
     remember();
     sel = new_item(t, x, y, -1);
     if (sel >= 0) { int s = sel, hi = l > r ? l : r, lo = l > r ? r : l; remove_item(hi); remove_item(lo); sel = s - 2; }
@@ -802,8 +852,8 @@ static void paint_panel(void)
         const Term *m = matrix_at();
         Past *p;
         if (it->k->t->op == O_RULE) {
-            y += heading("YOUR RULE", x, y);
-            y += paragraph("It acts on everything on the canvas, before the rules in the net do.", F_ROMAN, U(16), x, y, w, U(21)) + U(8);
+            y += heading(it->k->t->v ? "YOUR NOTATION" : "YOUR RULE", x, y);
+            y += paragraph(it->k->t->v ? "Only the picture changes. Rules still see what is on the left." : "It acts on everything on the canvas, before the rules in the net do.", F_ROMAN, U(16), x, y, w, U(21)) + U(8);
             button("ADD TO THE NET", x, y, U(28), 0, 0, H_KEEP, 0); y += U(44);
         }
         if (m) {
@@ -880,7 +930,9 @@ static void paint_panel(void)
             y += paragraph("Then press PROGRESS, or Enter.", F_ROMAN, U(17), x, y, w, U(22)) + U(12);
             y += paragraph("Click any part of an object and type to replace it. Type + or = first to add on to it.", F_ROMAN, U(17), x, y, w, U(22)) + U(12);
             y += paragraph("Drop one object against another to join them.", F_ROMAN, U(17), x, y, w, U(22)) + U(12);
-            y += paragraph("Anything with an arrow is a rule, and acts on everything else.", F_ROMAN, U(17), x, y, w, U(22));
+            y += paragraph("Anything with an arrow is a rule. It acts on everything else, and comes before the rules in the net.", F_ROMAN, U(17), x, y, w, U(22)) + U(12);
+            y += paragraph("Say how something is drawn, in LaTeX. A ? is an empty box to type into:", F_ROMAN, U(17), x, y, w, U(22)) + U(6);
+            y += paragraph("dist(a, b) looks like \\left| a - b \\right|", F_UI, U(15), x + U(12), y, w, U(21)); y += paragraph("dist(?, 3)", F_UI, U(15), x + U(12), y, w, U(21));
         }
     }
     panelH = y + panelTop - TOP;
@@ -981,16 +1033,19 @@ static void paint_canvas(void)
         double x0, y0, x1, y1, a0, b0, a1, b1;
         int bx, by, k, w = 0;
         extent(&item[joinA], &x0, &y0, &x1, &y1); extent(&item[joinB], &a0, &b0, &a1, &b1);
-        for (k = 0; k < NJOINS; k++) w += (int)(text_width(F_ROMAN, joins[k].face) * U(20)) + U(18);
+        static Arena faceMem;
+        static Box *face[NJOINS];
+        if (!face[0]) { Arena *old = arena; arena = &faceMem; for (k = 0; k < NJOINS; k++) face[k] = tex_words(joins[k].face, 1); arena = old; }
+        for (k = 0; k < NJOINS; k++) w += (int)(face[k]->w * U(20)) + U(18);
         bx = (int)((sx(x1) + sx(a0)) / 2) - w / 2; by = (int)sy(y0 < b0 ? y0 : b0) - U(50);
         if (bx + w > m.right) bx = m.right - w - U(6);
         if (bx < m.left) bx = m.left + U(6);
         if (by < m.top + U(4)) by = (int)sy(y1 > b1 ? y1 : b1) + U(28);
         bar(bx, by, w, U(34), WHITE); frame(bx, by, w, U(34), U(2), BLACK);
         for (k = 0; k < NJOINS; k++) {
-            int kw = (int)(text_width(F_ROMAN, joins[k].face) * U(20)) + U(18), on = over(bx, by, kw, U(34));
+            int kw = (int)(face[k]->w * U(20)) + U(18), on = over(bx, by, kw, U(34));
             if (on) bar(bx, by, kw, U(34), BLACK);
-            wtext(joins[k].face, F_ROMAN, U(20), bx + U(9), by + U(23), on ? WHITE : BLACK);
+            ink = on ? WHITE : BLACK; draw_box(face[k], bx + U(9), by + U(23), U(20)); ink = BLACK;
             add_hot(bx, by, kw, U(34), H_JOIN, k);
             bx += kw;
         }
@@ -1057,7 +1112,7 @@ static void paint_bottom(void)
     if (message[0]) s = message;
     else if (netError[0]) s = netError;
     else if (ed.mode == T_NEW) s = noffer ? "Up and Down to choose, Enter to place it, Esc to cancel." : "Enter to place it, Esc to cancel.";
-    else if (ed.mode == T_PART) s = "Enter to replace the grey part. Esc to cancel.";
+    else if (ed.mode == T_PART) s = part && part->op == O_HOLE ? "Enter to fill the box and go to the next one. Esc to cancel." : "Enter to replace the grey part. Esc to cancel.";
     else if (joinA >= 0) s = "Choose how to join them, or click elsewhere to leave them side by side.";
     else if (view == 1) s = "Click an idea to see what it is built from. Double-click to put it on the canvas. Wheel zooms, drag moves.";
     else if (sel >= 0) s = "Type to replace the grey part. Up selects more. Drag to move, Ctrl+drag to copy, Delete to remove, double-click to edit as text.";
@@ -1330,7 +1385,7 @@ static void mouse_up(void)
     drag.on = 0;
     if (on == 1 && sel >= 0 && !drag.moved) {           /* a click: the part under it */
         part = drag.hit;
-        if (part == item[sel].k->t) part = NULL;
+        if (part == item[sel].k->t || (part && !holds_part(item[sel].k->t, part))) part = NULL;     /* a sign that belongs to the notation */
         return;
     }
     if (on == 1 && sel >= 0) {
@@ -1404,7 +1459,7 @@ static void key_down(int vk, int ctrl, int shift)
         return;
     }
     if (vk == VK_F5) {
-        stop_typing(); deedFor = NULL;
+        stop_typing(); deedFor = -1;
         for (n = 0; n < ndeed; n++) drop(deed[n].k);
         ndeed = 0; info = -1;
         for (n = 0; n < nitem; n++) { item[n].by = -1; past_drop(item[n].past); item[n].past = NULL; }
